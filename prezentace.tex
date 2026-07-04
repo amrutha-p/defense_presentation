@@ -9,14 +9,52 @@
 \usepackage{amsmath,amssymb}
 \usetheme{FIT}
 
+% Override the FIT title page so the Idiap logo sits bottom-left,
+% on the same line as the FIT/BUT logo (bottom-right).
+\makeatletter
+\defbeamertemplate{title page}{fitidiap}[1][]{%
+  \nointerlineskip%
+  \vskip-\beamer@frametopskip%
+{\nobreak%
+   \begin{beamercolorbox}[right,colsep=8pt,rightskip=.25\paperwidth plus 4em,rounded=false,wd=\paperwidth,ht=.5\paperheight#1]{title}
+      \usebeamerfont{title}\inserttitle\par%
+      \ifx\insertsubtitle\@empty%
+      \else%
+        \vskip0.25em%
+        {\usebeamerfont{subtitle}\usebeamercolor[fg]{subtitle}\insertsubtitle\par}%
+      \fi%
+    \end{beamercolorbox}%
+}%
+\nointerlineskip\vbox to 5pt{}%
+{\nointerlineskip\nobreak\begin{beamercolorbox}[left,colsep=0pt,leftskip=0pt,rounded=false,wd=\paperwidth]{author}%
+\begin{minipage}[t]{.73\paperwidth}%
+\nobreak\begin{flushright}\vbox to .25\paperheight{%
+   {\usebeamercolor{author}\color{fg}\usebeamerfont{author}\insertauthor}%
+   \vskip 0.5em%
+   {\usebeamercolor{institute}\color{fg}\usebeamerfont{institute}\insertinstitute}%
+}\end{flushright}%
+\end{minipage}%
+\end{beamercolorbox}%
+\vskip-1em%
+\hbox to .88\paperwidth {\raisebox{0.15cm}{\includegraphics[height=0.9cm]{img/idiap_logo.png}}\hfill\inserttitlegraphic}%
+\begin{minipage}[t]{.65\paperwidth}%
+\nobreak\begin{flushright}%
+    {\usebeamercolor{institute}\color{fg}\usebeamerfont{institute}\insertdate}%
+\end{flushright}%
+\end{minipage}%
+}\vfill
+}
+\setbeamertemplate{title page}[fitidiap]
+\makeatother
+
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \title[Parameter-Efficient ATC Speech Models]{Parameter Efficient Models for Domain Specific Speech and Language Recognition}
 
 \author[Amrutha Prasad]{Amrutha Prasad}
 
-\institute[]{Brno University of Technology, Faculty of Information Technology\\
-Supervisor: Dr. Petr Motl\'i\v{c}ek\\
-Idiap Research Institute}
+\institute[]{Idiap Research Institute, Martigny, Switzerland\\ 
+Brno University of Technology, Faculty of Information Technology\\
+Supervisor: Dr. Petr Motl\'i\v{c}ek\\}
 
 \date{Brno, 2026}
 
@@ -32,11 +70,13 @@ Idiap Research Institute}
 \begin{frame}\frametitle{Structure of the thesis}
 \begin{enumerate}
 \item \textbf{Motivation, Problem and Contributions} \\
-\small Why ATC speech is uniquely hard, the research question this thesis answers, and its three contributions
-\item \textbf{Contributions: Backend Discriminators and Parameter-Efficient Training} \\
-\small Orthonormal constraint, TDNN-F, ECAPA-TDNN-F, Normalizing Flows --- plus low-rank SVD factorization and LoRA
-\item \textbf{Results and Conclusion} \\
-\small ASR (AMI, ATC) and LID (VoxLingua, LRE17, ATCO2) results, plus conclusions and future work
+\small Domain data, Model size, the research question this thesis answers, and contributions
+\item \textbf{Contribution-I: Backend Discriminators and Parameter-Efficient Training} \\
+\small Orthonormal constraint, TDNN-F, ECAPA-TDNN-F, Normalizing Flows, and results  
+\item \textbf{Contribution-II: Backend Discriminators } \\
+\small low-rank matrix factorization, LoRA and results
+\item \textbf{Conclusions} \\
+\small Summary of contributions, limitations, and future work
 \end{enumerate}
 \end{frame}
 
@@ -45,8 +85,10 @@ Idiap Research Institute}
 % ---------------------------------------------------------------
 % SLIDE 3 --- MOTIVATION: ATC DOMAIN (I)
 % ---------------------------------------------------------------
-\begin{frame}\frametitle{Why Air Traffic Control speech is hard (I)}\framesubtitle{Motivation}
-ASR and Language ID are important components for automation in aviation --- but ATC audio breaks most assumptions general-purpose speech models rely on.
+% \begin{frame}\frametitle{Why Air Traffic Control speech is hard (I)}\framesubtitle{Motivation}
+\begin{frame}\frametitle{Domain specific challenges (I)}\framesubtitle{Motivation}
+Air Traffic Control (ATC) speech is 
+    ASR and Language ID are important components for automation in aviation --- but ATC audio breaks most assumptions general-purpose speech models rely on.
 
 \vspace{6pt}
 \begin{columns}[T,onlytextwidth]
@@ -66,7 +108,7 @@ ASR and Language ID are important components for automation in aviation --- but 
 % ---------------------------------------------------------------
 % SLIDE 4 --- MOTIVATION: ATC DOMAIN (II)
 % ---------------------------------------------------------------
-\begin{frame}\frametitle{Why Air Traffic Control speech is hard (II)}\framesubtitle{Motivation}
+\begin{frame}\frametitle{Domain specific challenges (II)}\framesubtitle{Motivation}
 \begin{columns}[T,onlytextwidth]
 \column{0.49\textwidth}
 \begin{block}{Multilingual airspace}
