@@ -1,0 +1,20 @@
+# LaTeX build artifacts (compiled output only, not source figure PDFs)
+/prezentace.pdf
+*.aux
+*.log
+*.nav
+*.snm
+*.toc
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.vrb
+*.bbl
+*.blg
+*.bcf
+*.run.xml
+
+# Editor / OS
+.DS_Store
+*.bak

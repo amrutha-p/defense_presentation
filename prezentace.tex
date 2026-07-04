@@ -1,0 +1,935 @@
+\documentclass[xcolor=dvipsnames,table,10pt, aspectratio=169]{beamer}
+\usepackage{newcent}
+\usepackage[utf8]{inputenc}
+\usepackage{hyperref}
+\usepackage{fancyvrb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{amsmath,amssymb}
+\usetheme{FIT}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\title[Parameter-Efficient ATC Speech Models]{Parameter Efficient Models for Domain Specific Speech and Language Recognition}
+
+\author[Amrutha Prasad]{Amrutha Prasad}
+
+\institute[]{Brno University of Technology, Faculty of Information Technology\\
+Supervisor: Dr. Petr Motl\'i\v{c}ek\\
+Idiap Research Institute}
+
+\date{Brno, 2026}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{document}
+
+\frame[plain]{\titlepage}
+
+% ---------------------------------------------------------------
+% SLIDE 2 --- STRUCTURE OF THE THESIS
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{Structure of the thesis}
+\begin{enumerate}
+\item \textbf{Motivation, Problem and Contributions} \\
+\small Why ATC speech is uniquely hard, the research question this thesis answers, and its three contributions
+\item \textbf{Contributions: Backend Discriminators and Parameter-Efficient Training} \\
+\small Orthonormal constraint, TDNN-F, ECAPA-TDNN-F, Normalizing Flows --- plus low-rank SVD factorization and LoRA
+\item \textbf{Results and Conclusion} \\
+\small ASR (AMI, ATC) and LID (VoxLingua, LRE17, ATCO2) results, plus conclusions and future work
+\end{enumerate}
+\end{frame}
+
+\section{Motivation}
+
+% ---------------------------------------------------------------
+% SLIDE 3 --- MOTIVATION: ATC DOMAIN (I)
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{Why Air Traffic Control speech is hard (I)}\framesubtitle{Motivation}
+ASR and Language ID are important components for automation in aviation --- but ATC audio breaks most assumptions general-purpose speech models rely on.
+
+\vspace{6pt}
+\begin{columns}[T,onlytextwidth]
+\column{0.49\textwidth}
+\begin{block}{Noisy VHF radio}
+\small Channel distortion, clipped transmissions, background static.\\[4pt]
+\textit{``level one hundred oscar kilo papa mike bravo''}
+\end{block}
+\column{0.49\textwidth}
+\begin{block}{Reduced linguistic context}
+\small Clipped ICAO phraseology --- short, terse, formulaic utterances.\\[4pt]
+\textit{``zero nine zero degrees speed bird five one five''}
+\end{block}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------
+% SLIDE 4 --- MOTIVATION: ATC DOMAIN (II)
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{Why Air Traffic Control speech is hard (II)}\framesubtitle{Motivation}
+\begin{columns}[T,onlytextwidth]
+\column{0.49\textwidth}
+\begin{block}{Multilingual airspace}
+\small English is mandated, but non-native accents \& other languages occur --- LID must run first.
+\end{block}
+\column{0.49\textwidth}
+\begin{block}{Scarce labeled data}
+\small Huge volumes of raw ATC audio exist, but very little of it is transcribed.
+\end{block}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------
+% SLIDE 5 --- PROJECTS THIS THESIS IS SITUATED IN
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{Projects this thesis is situated in}\framesubtitle{Motivation}
+\begin{columns}[T,onlytextwidth]
+\column{0.49\textwidth}
+\begin{block}{H2020 HAAWAII}
+\small \textit{Highly Automated Air traffic controller Workstations with Artificial Intelligence Integration}
+\vspace{4pt}
+\begin{itemize}
+\small
+\item Develop reliable and adaptable solutions to automatically transcribe voice commands from air traffic controllers (ATCOs) and pilots
+\item Improve air traffic safety and reduce the workload of ATCOs
+\end{itemize}
+\end{block}
+\column{0.49\textwidth}
+\begin{block}{armasuisse Science + Technology}
+\small \textit{Swiss federal center for defense and security research}
+\vspace{4pt}
+\begin{itemize}
+\small
+\item Develop a hardware+software solution to extract and search valuable knowledge from radio communication data collected from different locations, frequencies, and time
+\end{itemize}
+\end{block}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------
+% SLIDE 6 --- MOTIVATION: PARAMETER PROBLEM
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{\ldots and large pretrained models make it worse}\framesubtitle{Motivation}
+State-of-the-art ASR/LID models like XLS-R and Whisper provide high performance --- but at a size that is hard to justify in real-time ATC deployment.
+
+\vspace{8pt}
+\begin{columns}[T,onlytextwidth]
+\column{0.32\textwidth}
+\centering {\large\textbf{300M+}}\\ \small parameters in XLS-R (0.3B variant) used in this thesis
+\column{0.32\textwidth}
+\centering {\large\textbf{770M}}\\ \small parameters in Whisper medium --- over 2x larger
+\column{0.32\textwidth}
+\centering {\large\textbf{$\sim$190h}}\\ \small of labeled ATC ASR speech across 9 corpora --- versus 1000s of hours for general ASR
+\end{columns}
+
+\vspace{10pt}
+\textbf{Constraints of ATC environment:}
+\begin{itemize}
+\item Real-time latency
+\item Limited compute on operational ATC hardware
+\end{itemize}
+\end{frame}
+
+\section{Problem \& Contributions}
+
+% ---------------------------------------------------------------
+% SLIDE 7 --- PROBLEM STATEMENT
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{The research question}\framesubtitle{Problem Statement}
+\begin{block}{}
+\itshape Can we compress large pretrained speech models for the ATC domain \textbf{without sacrificing ASR and Language ID performance}?
+\end{block}
+
+\vspace{8pt}
+This thesis tackles the question across two complementary problem types in the ATC domain:
+
+\vspace{6pt}
+\begin{columns}[T,onlytextwidth]
+\column{0.49\textwidth}
+\begin{exampleblock}{Language Identification}
+\small A classification problem --- detect which language is spoken before downstream ASR runs.
+\end{exampleblock}
+\column{0.49\textwidth}
+\begin{exampleblock}{Automatic Speech Recognition}
+\small A sequence-to-sequence problem --- transcribe ATC voice communications into text.
+\end{exampleblock}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------
+% SLIDE 8 --- CONTRIBUTIONS OVERVIEW
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{Thesis contributions}\framesubtitle{Problem \& Contributions}
+\begin{block}{Orthonormal-constrained backend discriminators}
+\small A lightweight linear/TDNN-F backend with an orthonormal constraint for LID --- matches or beats heavier ECAPA-TDNN / Transformer backends with far fewer parameters.
+\end{block}
+\begin{block}{Low-rank SVD factorization of pretrained transformers}
+\small SVD applied to the feed-forward layers of XLS-R and Whisper --- reduces parameters during both training AND inference, combined with LoRA for further savings.
+\end{block}
+\begin{block}{Normalizing Flows as a non-linear backend scorer}
+\small A flow-based PLDA alternative for LID scoring: drops the Gaussian assumption, no length normalization needed.
+\end{block}
+\end{frame}
+
+% ---------------------------------------------------------------
+% SLIDE 9 --- BACKGROUND: ASR + LID PIPELINE
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{LID pipelines overview}\framesubtitle{Background}
+Both tasks share the same pretrained encoder. A task-specific backend turns frame-level features into the final prediction.
+
+\vspace{6pt}
+\begin{center}
+\includegraphics[width=0.72\textwidth]{figures/LID_overview_v2.drawio.pdf}
+\end{center}
+
+\vspace{4pt}
+\small \textit{The encoder can consume raw audio, short segments, or precomputed features, followed by a backend discriminator and a scoring method. The same backbone generalizes to ASR by swapping the scoring head for a decoder / LF-MMI backend.}
+\end{frame}
+
+% ---------------------------------------------------------------
+% SLIDE 10 --- BACKGROUND: PRETRAINED MODELS
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{The pretrained models used in this thesis}\framesubtitle{Background}
+\begin{columns}[T,onlytextwidth]
+\column{0.49\textwidth}
+\begin{block}{XLS-R}
+\small \textit{Self-supervised (wav2vec 2.0 family)}
+\begin{itemize}
+\small
+\item 436K hours of speech, 128 languages
+\item 0.3B / 1B / 2B parameter variants
+\item This thesis uses the 0.3B ($\approx$315M) version, 24 transformer layers
+\item Contrastive + diversity loss pretraining
+\end{itemize}
+\end{block}
+\column{0.49\textwidth}
+\begin{block}{Whisper (medium)}
+\small \textit{Weakly-supervised, encoder--decoder}
+\begin{itemize}
+\small
+\item 680K hours of audio-text pairs from the web
+\item 769M parameters, 48 transformer layers
+\item Multitask: transcription + translation + LID
+\item Log-Mel spectrogram input, autoregressive decoder
+\end{itemize}
+\end{block}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------
+% SLIDE 11 --- DATASETS
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{Datasets: general-purpose vs. ATC}\framesubtitle{Background}
+\small ASR is evaluated on a general conversational corpus and on ATC speech. LID is evaluated in-domain and on two out-of-domain test sets, including ATC.
+
+\vspace{6pt}
+\begin{columns}[T,onlytextwidth]
+\column{0.49\textwidth}
+\textbf{\small ASR datasets}\\[2pt]
+{\scriptsize
+\begin{tabular}{lll}
+\toprule
+\textbf{Dataset} & \textbf{Domain} & \textbf{Size}\\
+\midrule
+AMI (IHM) & Meetings & 77h/9h/8.7h\\
+ATC (9 corpora) & ATC & 190h train\\
+NATS / ATCO2 & ATC eval & 1h / 1h\\
+\bottomrule
+\end{tabular}}
+\column{0.49\textwidth}
+\textbf{\small LID datasets}\\[2pt]
+{\scriptsize
+\begin{tabular}{lll}
+\toprule
+\textbf{Dataset} & \textbf{Domain} & \textbf{Size}\\
+\midrule
+VoxLingua107 & YouTube, 107 langs & 6628h\\
+LRE17 (NIST) & 14 langs, OOD & 2061/21/236h\\
+ATCO2-LID & ATC, OOD & 14.4/11.6h\\
+\bottomrule
+\end{tabular}}
+\end{columns}
+
+\vspace{8pt}
+\begin{alertblock}{Why this matters}
+\small ATC test sets (ATCO2, NATS) are out-of-domain and noisy relative to training data --- a much harder generalization test than AMI or VoxLingua, and the focus of this thesis.
+\end{alertblock}
+\end{frame}
+
+\section{Backend Discriminators}
+
+\bluepage{\parbox{0.8\paperwidth}{\centering Backend Discriminators\\[6pt]
+\normalsize Parameter-Efficient Backends for Language Identification\\[4pt]
+\small Lightweight discriminators + a non-linear scoring alternative to PLDA}}
+
+% ---------------------------------------------------------------
+% SLIDE 13 --- GOAL & WHAT IS INTRODUCED
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{Goal and what this chapter introduces}\framesubtitle{Backend Discriminators}
+\begin{block}{Goal}
+\small Keep the LID backend discriminator --- the classifier sitting on top of the pretrained encoder --- as small as possible, without losing accuracy in low-resource, out-of-domain ATC conditions.
+\end{block}
+
+\vspace{6pt}
+Three things are introduced:
+\begin{columns}[T,onlytextwidth]
+\column{0.32\textwidth}
+\begin{exampleblock}{Orthonormal constraint}
+\scriptsize Applied to linear / TDNN-F / ECAPA-TDNN backends
+\end{exampleblock}
+\column{0.32\textwidth}
+\begin{exampleblock}{TDNN-F / ECAPA-TDNN-F}
+\scriptsize Factorized, parameter-reduced alternatives to standard backends
+\end{exampleblock}
+\column{0.32\textwidth}
+\begin{exampleblock}{Normalizing Flow scoring}
+\scriptsize A non-Gaussian, non-linear alternative to PLDA
+\end{exampleblock}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------
+% SLIDE 14 --- WHAT IS THE ORTHONORMAL CONSTRAINT
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{What is the orthonormal constraint?}\framesubtitle{Backend Discriminators --- Method}
+\textbf{Idea:} factorize a weight matrix $M = AB$, where $B$ is constrained to be \emph{semi-orthogonal} ($BB^\top = I$) and $A$ has a much smaller rank than $M$. This is the TDNN-F factorization (Povey et al., 2018), reused here as a backend discriminator.
+
+\vspace{8pt}
+\begin{center}
+\small
+\begin{tabular}{ccc}
+\toprule
+$M$ & $=$ & $A \times B$ \\
+$625 \times 1875$ & & $625\times160$ (rank $d{=}160$) $\times$ $160\times1875$ (semi-orthog.)\\
+$\approx$1.17M params & & $\approx$0.4M params\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{8pt}
+\begin{exampleblock}{Why it helps}
+\small The constraint keeps $B$ well-conditioned (it behaves like an orthonormal basis), which stabilizes the statistics-pooling covariance used for LID scoring --- inspired by x-vector systems. It also reduces params: 0.4M instead of 1.17M ($\approx$66\% cut) for this example layer.
+\end{exampleblock}
+
+\vspace{4pt}
+\small \textit{Applying TDNN-F to the AMI ASR backend cuts backend parameters by $\approx$75\% (3.2M $\to$ 0.8M) with matching WER (12.3 vs 12.4\%).}
+\end{frame}
+
+% ---------------------------------------------------------------
+% SLIDE 15 --- PROPOSED BACKEND ARCHITECTURE
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{Where the backend discriminator sits}\framesubtitle{Backend Discriminators --- Proposed Backend}
+\small The pretrained encoder (XLS-R) stays fixed in role; only the highlighted backend discriminator block is swapped between the variants explored in this chapter.
+
+\vspace{6pt}
+\begin{center}
+\includegraphics[width=0.85\textwidth]{figures/Chapter4_overall_architecture.drawio.pdf}
+\end{center}
+
+\vspace{4pt}
+\small \textit{Overall architecture for LID: embedding extractor (XLS-R) $\to$ backend discriminator (TDNN-F / ECAPA-TDNN / linear) $\to$ scoring (PLDA, GLC, cosine, or Flow) at inference time.}
+\end{frame}
+
+% ---------------------------------------------------------------
+% SLIDE 16 --- THREE BACKEND VARIANTS
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{Three backend variants explored for LID}\framesubtitle{Backend Discriminators --- Method}
+\begin{columns}[T,onlytextwidth]
+\column{0.32\textwidth}
+\begin{block}{Orthonormal Linear --- 0.5M}
+\scriptsize A 512-dim linear layer with the orthonormal constraint --- no parameter cut, but better-conditioned pooling.
+\end{block}
+\column{0.32\textwidth}
+\begin{block}{TDNN-F --- 2.0M}
+\scriptsize Standalone factorized TDNN backend: context size 3, bottleneck 160, layer dim 1024.
+\end{block}
+\column{0.32\textwidth}
+\begin{block}{ECAPA-TDNN-F --- 5.0M}
+\scriptsize TDNN layers inside ECAPA-TDNN replaced by TDNN-F, applied selectively per block.
+\end{block}
+\end{columns}
+
+\vspace{8pt}
+\small \textit{All three keep the same XLS-R encoder; only the backend discriminator block changes. Baselines for comparison: plain Linear (0.5M), ECAPA-TDNN (10.0M), Transformer layer (9.0M).}
+\end{frame}
+
+% ---------------------------------------------------------------
+% SLIDE 17 --- NORMALIZING FLOWS
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{Normalizing Flows: a non-linear PLDA}\framesubtitle{Backend Discriminators --- Method}
+\small PLDA assumes embeddings are Gaussian after a linear transform. Flows replace that linear transform with a composition of invertible non-linear coupling layers.
+
+\vspace{6pt}
+\begin{columns}[T,onlytextwidth]
+\column{0.49\textwidth}
+\begin{block}{PLDA}
+\scriptsize
+\begin{itemize}
+\item $x \to u = h(x)$, a single linear transform
+\item Assumes $u$ is Gaussian: $u \sim N(v, I)$
+\item Requires length normalization to hold
+\item Closed-form / EM training
+\end{itemize}
+\end{block}
+\column{0.49\textwidth}
+\begin{exampleblock}{Normalizing Flow}
+\scriptsize
+\begin{itemize}
+\item $x \to u = h(x, \lambda)$, many invertible coupling layers
+\item Still assumes $u \sim N(v, I)$ --- same latent structure as PLDA
+\item No length normalization required
+\item Jacobians cancel in the likelihood ratio, just like PLDA
+\end{itemize}
+\end{exampleblock}
+\end{columns}
+
+\vspace{6pt}
+\small \textit{Flow is a strict generalization of PLDA: choosing a linear $g$ recovers PLDA exactly. In practice: $\Psi$ is first fit via PLDA/EM, then the coupling-layer CNN parameters $\lambda$ are learned by SGD to maximize likelihood.}
+\end{frame}
+
+% ---------------------------------------------------------------
+% SLIDE 18 --- CHAPTER RESULTS
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{Small backends win --- especially out-of-domain}\framesubtitle{Backend Discriminators --- Results}
+\begin{center}
+\includegraphics[width=0.62\textwidth]{figures/fig4_6_lid_accuracy.png}
+\end{center}
+
+\vspace{6pt}
+\begin{alertblock}{}
+\small \textbf{Orthonormal Linear / TDNN-F} beat ECAPA-TDNN (10M) and Transformer (9M) backends with only \textbf{0.5--2.0M parameters} in 2 of 3 conditions. \textbf{Flow} wins in-domain (VoxLingua, LRE17), but \textbf{PLDA/GLC are more robust} on noisy ATCO2-LID.
+\end{alertblock}
+\end{frame}
+
+\section{Parameter-Efficient Fine-Tuning}
+
+\bluepage{\parbox{0.8\paperwidth}{\centering Parameter-Efficient Fine-Tuning\\[6pt]
+\normalsize of Pretrained Transformers\\[4pt]
+\small Compressing XLS-R and Whisper with low-rank SVD --- and combining it with LoRA}}
+
+% ---------------------------------------------------------------
+% SLIDE 20 --- GOAL & WHAT IS INTRODUCED
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{Goal and what this chapter introduces}\framesubtitle{Parameter-Efficient Fine-Tuning}
+\begin{block}{Goal}
+\small Shrink the pretrained transformer backbone itself (XLS-R, Whisper) --- not just the small backend on top --- and do it in a way that reduces cost at \emph{both} training and inference time, unlike standard LoRA.
+\end{block}
+
+\vspace{6pt}
+Two things are introduced:
+\begin{columns}[T,onlytextwidth]
+\column{0.48\textwidth}
+\begin{exampleblock}{Low-rank SVD factorization}
+\small Applied to the FFN layers of XLS-R / Whisper --- shrinks both training and inference.
+\end{exampleblock}
+\column{0.48\textwidth}
+\begin{exampleblock}{SVD + LoRA combination}
+\small Freeze the SVD-factorized model, adapt with LoRA on top.
+\end{exampleblock}
+\end{columns}
+
+\vspace{6pt}
+\small \textit{Evaluated across both problem types from this thesis: ASR (AMI, NATS, ATCO2) and LID (VoxLingua, LRE17, ATCO2-LID).}
+\end{frame}
+
+% ---------------------------------------------------------------
+% SLIDE 21 --- WHAT IS PEFT
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{What is Parameter-Efficient Fine-Tuning (PEFT)?}\framesubtitle{Parameter-Efficient Fine-Tuning --- Background}
+\small Fully fine-tuning a 300M--770M parameter model for every new domain is expensive to train and to store. PEFT methods adapt a pretrained model while updating only a small fraction of its parameters.
+
+\vspace{6pt}
+\begin{columns}[T,onlytextwidth]
+\column{0.32\textwidth}
+\begin{block}{Adapters}
+\scriptsize Small bottleneck layers per block; only these train.
+\end{block}
+\column{0.32\textwidth}
+\begin{block}{LoRA}
+\scriptsize Freezes $W_0$; adds a low-rank update $\Delta W = BA$.
+\end{block}
+\column{0.32\textwidth}
+\begin{exampleblock}{Low-rank factorization}
+\scriptsize Decomposes $W\approx BA$ --- shrinks the deployed model too.
+\end{exampleblock}
+\end{columns}
+
+\vspace{8pt}
+\begin{alertblock}{Key distinction}
+\small Most PEFT methods (adapters, LoRA) only reduce \emph{trainable} parameters --- the deployed model is still full-size. This thesis's SVD approach reduces the model \emph{itself}, at training and inference.
+\end{alertblock}
+\end{frame}
+
+% ---------------------------------------------------------------
+% SLIDE 22 --- WHERE THE PARAMETERS LIVE
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{Where the parameters actually live}\framesubtitle{Parameter-Efficient Fine-Tuning --- Method}
+\small Each transformer layer = Multi-Head Attention + Feed-Forward Network (FFN). The FFN's two linear layers (1024$\to$4096$\to$1024) dominate the parameter budget --- Q/K/V weights are already low-rank by construction.
+
+\vspace{6pt}
+\begin{columns}[T,onlytextwidth]
+\column{0.49\textwidth}
+\centering \textbf{XLS-R (0.3B)}, 24 layers\\
+{\Large\textbf{67\%}} \small of parameters are in the FFN's fully-connected layers
+\column{0.49\textwidth}
+\centering \textbf{Whisper (medium)}, 48 layers\\
+{\Large\textbf{52\%}} \small of parameters are in the FFN's fully-connected layers
+\end{columns}
+
+\vspace{8pt}
+\begin{center}
+\includegraphics[width=0.4\textwidth]{figures/chap5_overall_architecture.drawio.pdf}
+\end{center}
+\end{frame}
+
+% ---------------------------------------------------------------
+% SLIDE 23 --- PROPOSED STRUCTURE: SVD + LORA
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{Low-rank SVD factorization of the FFN, plus LoRA}\framesubtitle{Parameter-Efficient Fine-Tuning --- Proposed Structure}
+\scriptsize Each FC weight $W\approx U\Sigma V$ is split into two smaller layers, $B=U$ and $A=\Sigma V$, at rank $r$: (a) standard layer; (b) after SVD factorization --- used for both fine-tuning and inference; (c) frozen factorized layer with LoRA adapters injected for training only.
+
+\vspace{6pt}
+\begin{center}
+\includegraphics[width=0.42\textwidth]{figures/SVD_lora.pdf}
+\end{center}
+
+\vspace{6pt}
+\begin{columns}[T,onlytextwidth]
+\column{0.32\textwidth}
+\centering \textbf{\small Rank 512}\\ \scriptsize $\approx$23--28\% fewer params --- no degradation
+\column{0.32\textwidth}
+\centering \textbf{\small Rank 256}\\ \scriptsize $\approx$38--44\% fewer params --- $\sim$1\% abs trade-off
+\column{0.32\textwidth}
+\centering \textbf{\small Rank 128}\\ \scriptsize $\approx$46--54\% fewer params --- noticeable degradation
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------
+% SLIDE 24 --- LORA + COMBINATION
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{LoRA: complementary, not competing}\framesubtitle{Parameter-Efficient Fine-Tuning --- Method}
+\small LoRA freezes the pretrained weights and learns a low-rank update on top. It shrinks training cost --- but not the deployed model.
+
+\vspace{6pt}
+\begin{columns}[T,onlytextwidth]
+\column{0.32\textwidth}
+\begin{block}{SVD alone}
+\scriptsize \textbf{Shrinks training \& inference.} Implicit rank from eigenvectors; very low ranks hurt.
+\end{block}
+\column{0.32\textwidth}
+\begin{block}{LoRA alone}
+\scriptsize \textbf{Shrinks training only.} Inference model stays full-size; merges at deploy time.
+\end{block}
+\column{0.32\textwidth}
+\begin{exampleblock}{SVD + LoRA}
+\scriptsize \textbf{Shrinks both, faster to tune.} Freeze the SVD-factorized model, adapt with LoRA on top.
+\end{exampleblock}
+\end{columns}
+
+\vspace{8pt}
+\small \textbf{Constraint:} the orthonormal constraint from TDNN-F (introduced earlier) is reapplied here on $U$ after each update, to keep the factorized layer well-conditioned during LoRA fine-tuning.
+\end{frame}
+
+% ---------------------------------------------------------------
+% SLIDE 25 --- HEADLINE RESULT: PARAMETER REDUCTION
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{Real compression --- train AND inference}\framesubtitle{Parameter-Efficient Fine-Tuning --- Headline Result}
+\begin{center}
+\includegraphics[width=0.62\textwidth]{figures/fig5_3_params_nolegend.png}
+\end{center}
+
+\vspace{4pt}
+\begin{center}
+\scriptsize
+\textcolor[HTML]{4472C4}{\rule{2mm}{2mm}}\ FT Train \quad
+\textcolor[HTML]{A9BEEB}{\rule{2mm}{2mm}}\ FT Inference \quad
+\textcolor[HTML]{C00000}{\rule{2mm}{2mm}}\ LoRA Train \quad
+\textcolor[HTML]{F4ABAB}{\rule{2mm}{2mm}}\ LoRA Inference
+\end{center}
+
+\vspace{6pt}
+\begin{alertblock}{}
+\small LoRA shrinks training params only (red bars, pinned at $\approx$30M for XLS-R / $\approx$55M for Whisper) --- \textbf{SVD factorization shrinks both training AND inference}, for both backbones, at every rank.
+\end{alertblock}
+\end{frame}
+
+% ---------------------------------------------------------------
+% SLIDE 26 --- ASR RESULTS: AMI
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{ASR on AMI: compression with no WER cost}\framesubtitle{Parameter-Efficient Fine-Tuning --- Results --- ASR}
+\begin{center}
+\includegraphics[width=0.62\textwidth]{figures/fig5_4_wer_ami_nolegend.png}
+\end{center}
+
+\vspace{4pt}
+\begin{center}
+\scriptsize
+\textcolor[HTML]{E83030}{\rule{2mm}{2mm}}\ dev-FT \quad
+\textcolor[HTML]{E83030}{\rule{2mm}{2mm}}\ dev-LoRA (dashed) \quad
+\textcolor[HTML]{4060E0}{\rule{2mm}{2mm}}\ eval-FT \quad
+\textcolor[HTML]{4060E0}{\rule{2mm}{2mm}}\ eval-LoRA (dashed)
+\end{center}
+
+\vspace{6pt}
+\begin{alertblock}{Best result}
+\small Whisper + LoRA reaches \textbf{9.6\% WER}. At rank 512, SVD costs \textbf{0--0.7\% WER} for a 22--24\% parameter cut (XLS-R: 14.3$\to$15.0\% eval FT; Whisper: no degradation).
+\end{alertblock}
+\end{frame}
+
+% ---------------------------------------------------------------
+% SLIDE 27 --- ASR RESULTS: ATC
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{ASR on ATC: the harder, out-of-domain test}\framesubtitle{Parameter-Efficient Fine-Tuning --- Results --- ASR}
+\begin{center}
+\includegraphics[width=0.62\textwidth]{figures/fig5_5_wer_atc_nolegend.png}
+\end{center}
+
+\vspace{4pt}
+\begin{center}
+\scriptsize
+\textcolor[HTML]{E83030}{\rule{2mm}{2mm}}\ NATS-FT \quad
+\textcolor[HTML]{E83030}{\rule{2mm}{2mm}}\ NATS-LoRA (dashed) \quad
+\textcolor[HTML]{4060E0}{\rule{2mm}{2mm}}\ ATCO2-FT \quad
+\textcolor[HTML]{4060E0}{\rule{2mm}{2mm}}\ ATCO2-LoRA (dashed)
+\end{center}
+
+\vspace{6pt}
+\begin{alertblock}{}
+\small \textbf{Clean (NATS):} compression is essentially free --- rank 512 XLS-R even ties the full model (4.9 vs 4.8\%), Whisper actually improves (5.1 vs 6.9\%). \textbf{Noisy (ATCO2):} degradation is sharper and LoRA at rank 128 becomes unstable (up to 34--45\% WER).
+\end{alertblock}
+\end{frame}
+
+% ---------------------------------------------------------------
+% SLIDE 28 --- LID RESULTS
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{LID after compression: VoxLingua, LRE17, ATCO2}\framesubtitle{Parameter-Efficient Fine-Tuning --- Results --- LID}
+\begin{center}
+\includegraphics[width=0.62\textwidth]{figures/fig5_7_lid_xlsr_rank.png}
+\end{center}
+
+\vspace{6pt}
+\begin{alertblock}{}
+\small \textbf{XLS-R + LoRA} stays close to full fine-tuning on in-domain VoxLingua/LRE17, even at low ranks. On \textbf{ATCO2-LID}, PLDA degrades far more gracefully than GLC or Flow as rank drops (87.1\%$\to$82.7\% at rank 128, vs. Flow 67.6\%$\to$56.3\%).
+\end{alertblock}
+\end{frame}
+
+% ---------------------------------------------------------------
+% SLIDE 29 --- ORTHONORMAL CONSTRAINT ABLATION
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{Does the orthonormal constraint still help?}\framesubtitle{Parameter-Efficient Fine-Tuning --- Ablation}
+\small Re-applying the orthonormal constraint (introduced earlier) to the SVD-factorized layers during fine-tuning --- AMI dev/eval WER (\%):
+
+\vspace{6pt}
+\begin{center}
+\scriptsize
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Rank} & \textbf{XLS-R dev} & \textbf{XLS-R eval} & \textbf{Whisper dev} & \textbf{Whisper eval}\\
+\midrule
+512 & 15.6 & 14.6 & 13.7 & 11.1\\
+512 + orthonormal & 15.0 & 13.1 & 13.7 & 11.2\\
+256 & 16.0 & 14.9 & 14.8 & 11.9\\
+256 + orthonormal & 15.7 & 13.9 & 14.9 & 12.0\\
+128 & 17.3 & 15.7 & 16.8 & 14.0\\
+128 + orthonormal & 20.5 & 19.3 & 17.0 & 14.3\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{6pt}
+\begin{alertblock}{}
+\small \textbf{Helps at moderate compression:} up to 1.5\% absolute WER gain at ranks 512/256 for XLS-R (no benefit for Whisper). \textbf{Hurts at rank 128:} up to 3.6\% degradation --- so we drop the constraint there.
+\end{alertblock}
+\end{frame}
+
+\section{Conclusion}
+
+% ---------------------------------------------------------------
+% SLIDE 30 --- CONCLUSION / SUMMARY
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{What this thesis showed}\framesubtitle{Conclusion}
+\begin{columns}[T,onlytextwidth]
+\column{0.49\textwidth}
+\begin{block}{Lightweight backends generalize best}
+\scriptsize A simple (orthonormal) linear layer often beats ECAPA-TDNN / Transformer backends out-of-domain, with 5--20x fewer parameters.
+\end{block}
+\begin{block}{SVD compresses train + inference together}
+\scriptsize 23--50\% fewer XLS-R/Whisper parameters with little to no WER/accuracy loss at moderate ranks.
+\end{block}
+\column{0.49\textwidth}
+\begin{block}{Flows extend PLDA, but need care out-of-domain}
+\scriptsize Normalizing Flows beat PLDA/GLC in-domain, but degrade sharply on noisy, low-resource ATCO2-LID.
+\end{block}
+\begin{block}{SVD + LoRA are complementary}
+\scriptsize Combining both keeps accuracy close to full fine-tuning while cutting trainable parameters by $\sim$90\%.
+\end{block}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------
+% SLIDE 31 --- FUTURE WORK
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{Where this goes next}\framesubtitle{Future Work}
+\begin{itemize}
+\item \textbf{LLM-aware ASR architectures} \\
+\scriptsize SLAM-ASR and factorized Transducers --- inject strong text priors where ATC speech data is scarce but domain text is plentiful
+\item \textbf{Lighter encoders} \\
+\scriptsize Zipformer-style encoders ($\sim$60M params) for real-time ATC deployment
+\item \textbf{Better pretrained representations for LID} \\
+\scriptsize Larger multilingual audio models for more robust embeddings under noise and domain shift
+\item \textbf{Tuning Flow models for low-resource noise} \\
+\scriptsize Hyperparameter search + length-normalization ablations to close the ATCO2-LID gap
+\item \textbf{Dynamic, layer-wise rank allocation} \\
+\scriptsize Importance-scored rank selection instead of a single fixed rank across all transformer layers, and stabilizing rank-128 training
+\end{itemize}
+\end{frame}
+
+\bluepage{Questions \& Discussion}
+
+% ---------------------------------------------------------------
+% APPENDIX
+% ---------------------------------------------------------------
+\section{Appendix}
+
+\bluepage{\parbox{0.8\paperwidth}{\centering Appendix\\[6pt]
+\normalsize Backup Slides\\[4pt]
+\small Full tables, baseline numbers, and supporting figures from the thesis --- for detailed Q\&A}}
+
+% ---------------------------------------------------------------
+% APPENDIX A1 --- ASR + LID BASELINES
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{ASR baselines: AMI and ATC (Chapter 3)}\framesubtitle{Appendix --- Baselines}
+\begin{columns}[T,onlytextwidth]
+\column{0.49\textwidth}
+\textbf{\scriptsize AMI dev/eval WER (\%)}\\[2pt]
+{\tiny
+\begin{tabular}{lccc}
+\toprule
+\textbf{Model} & \textbf{\#par(M)} & \textbf{dev} & \textbf{eval}\\
+\midrule
+Kaldi (TDNN+LSTM) & 30 & 18.9 & 19.3\\
+K2-Icefall & --- & 18.9 & 17.4\\
+XLSR & 320 & 14.6 & 12.6\\
+XLS-R & 320 & 14.3 & 12.4\\
+Whisper (0-shot) & 769 & 23.3 & 22.9\\
+Whisper (FT) & 769 & 13.4 & 10.8\\
+\bottomrule
+\end{tabular}}
+\column{0.49\textwidth}
+\textbf{\scriptsize ATC eval WER (\%)}\\[2pt]
+{\tiny
+\begin{tabular}{lccc}
+\toprule
+\textbf{Model} & \textbf{\#par(M)} & \textbf{NATS} & \textbf{ATCO2}\\
+\midrule
+Kaldi & 30 & 6.5 & 29.1\\
+K2-Icefall & 66 & 6.5 & 17.6\\
+XLSR & 320 & 4.9 & 17.0\\
+XLS-R & 320 & 4.8 & 18.8\\
+Whisper (0-shot) & 769 & 53.1 & 56.1\\
+Whisper (FT) & 769 & 6.9 & 18.6\\
+\bottomrule
+\end{tabular}}
+\end{columns}
+
+\vspace{6pt}
+\textbf{\scriptsize LID baselines --- embedding model $\times$ scoring method}\\[2pt]
+\begin{center}
+{\tiny
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Model} & \textbf{\#par(M)} & \textbf{Scoring} & \textbf{VoxLingua} & \textbf{LRE17} & \textbf{ATCO2}\\
+\midrule
+\multirow{3}{*}{ECAPA-TDNN} & \multirow{3}{*}{---} & CL & 92.5 & 62.4 & 18.0\\
+& & GLC & 84.7 & 61.6 & 75.2\\
+& & PLDA & 94.6 & 42.5 & 81.3\\
+\multirow{3}{*}{XLSR} & \multirow{3}{*}{315} & CL & 92.7 & 66.0 & 19.1\\
+& & GLC & 93.1 & 70.8 & 87.6\\
+& & PLDA & 95.8 & 75.0 & 87.4\\
+\multirow{3}{*}{XLS-R} & \multirow{3}{*}{315} & CL & 92.7 & 70.5 & 23.3\\
+& & GLC & 91.3 & 73.3 & 88.5\\
+& & PLDA & 95.3 & 77.1 & 88.8\\
+Whisper (No-FT) & 776 & CL & 92.6 & 86.1 & 56.4\\
+Whisper (FT) & 776 & CL & 97.1 & 91.2 & 20.7\\
+\bottomrule
+\end{tabular}}
+\end{center}
+\end{frame}
+
+% ---------------------------------------------------------------
+% APPENDIX A2 --- TDNN-F / ECAPA-TDNN-F FULL TABLES
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{Backend discriminator results (PLDA scoring)}\framesubtitle{Appendix --- Backend Discriminator Detail}
+\textbf{\scriptsize VoxLingua107-trained model --- evaluated on 3 test sets}
+
+\vspace{2pt}
+\begin{center}
+{\tiny
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Backend} & \textbf{Scoring} & \textbf{\#par(M)} & \textbf{VoxL.} & \textbf{LRE17 / ATCO2}\\
+\midrule
+Linear & PLDA & 0.5 & 95.7 & 78.3 / 88.2\\
+ECAPA-TDNN & PLDA & 10.0 & 93.3 & 77.3 / 71.4\\
+Transformer & PLDA & 9.0 & 92.5 & 78.5 / 83.9\\
+Orthonormal Linear & PLDA & 0.5 & 95.9 & 76.8 / 87.1\\
+TDNN-F & PLDA & 2.0 & 95.5 & 76.0 / 87.0\\
+ECAPA-TDNN-F & PLDA & 5.0 & 96.2 & 75.9 / 60.6\\
+\bottomrule
+\end{tabular}}
+\end{center}
+
+\vspace{6pt}
+\textbf{\scriptsize LRE17-trained model --- evaluated on LRE17 + ATCO2-LID}
+
+\vspace{2pt}
+\begin{center}
+{\tiny
+\begin{tabular}{lccc}
+\toprule
+\textbf{Backend} & \textbf{\#params (M)} & \textbf{LRE17 test} & \textbf{ATCO2-LID}\\
+\midrule
+Linear layers & 0.5 & 83.1 & 90.1\\
+ECAPA-TDNN & 10.0 & 80.4 & 87.7\\
+Transformer layer & 9.0 & 81.8 & 90.5\\
+Orthonormal linear & 0.5 & 83.7 & 91.0\\
+TDNN-F / ECAPA-TDNN-F & 2.0 / 5--7 & 83.0 / 80.8--81.7 & 85.9 / 87.2--87.4\\
+\bottomrule
+\end{tabular}}
+\end{center}
+\end{frame}
+
+% ---------------------------------------------------------------
+% APPENDIX A3 --- ECAPA-TDNN-F bottleneck ablation + architecture
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{ECAPA-TDNN-F: which blocks to factorize?}\framesubtitle{Appendix --- Backend Discriminator Detail}
+\small Progressively replacing TDNN blocks with TDNN-F inside ECAPA-TDNN, trained on LRE17 (bottleneck 16 for Res2Net, 128 elsewhere):
+
+\vspace{4pt}
+\begin{columns}[T,onlytextwidth]
+\column{0.46\textwidth}
+{\tiny
+\begin{tabular}{lccc}
+\toprule
+\textbf{Constrained module} & \textbf{\#par(M)} & \textbf{LRE17} & \textbf{ATCO2}\\
+\midrule
+--- (plain ECAPA-TDNN) & 10.0 & 80.4 & 87.7\\
+TDNN2 & 9.3 & 80.8 & 87.6\\
+\ \ + Res2Net & 9.0 & 80.0 & 87.7\\
+\ \ \ \ + TDNN1 & 7.0 & 81.7 & 87.4\\
+\ \ \ \ \ \ + MFA & 5.0 & 80.8 & 87.2\\
+\ \ \ \ \ \ \ \ + FC & 4.0 & 77.5 & 63.0\\
+\bottomrule
+\end{tabular}}
+\column{0.50\textwidth}
+\includegraphics[width=\textwidth]{figures/LID_pipeline_v2-ECAPA-TDNN-poster-crop.drawio.pdf}
+\end{columns}
+
+\vspace{6pt}
+\small \textit{Replacing TDNN with TDNN-F is safe up to the MFA block ($-50\%$ params, ATCO2 $87.7\to87.2$). Factorizing the final FC layer causes severe degradation (ATCO2: $87.2\to63.0$) --- 10x smaller and noisier than LRE17.}
+\end{frame}
+
+% ---------------------------------------------------------------
+% APPENDIX A4 --- Figure 5.6 Whisper LID across ranks
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{Whisper LID accuracy by SVD rank}\framesubtitle{Appendix --- Fine-Tuning Detail}
+\begin{center}
+\includegraphics[width=0.5\textwidth]{figures/fig5_6_lid_whisper_rank.png}
+\end{center}
+
+\vspace{6pt}
+\small \textit{Catastrophic forgetting is visible on ATCO2-LID at rank 128 without LoRA (3.1\% accuracy) --- LoRA partially recovers it (10.9\%), but both remain far below PLDA/GLC with XLS-R backbones.}
+\end{frame}
+
+% ---------------------------------------------------------------
+% APPENDIX A5 --- Full LID XLS-R rank table (all scoring methods)
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{Full LID accuracy by rank --- XLS-R, all scoring methods}\framesubtitle{Appendix --- Fine-Tuning Detail}
+\begin{center}
+{\renewcommand{\arraystretch}{0.9}\tiny
+\begin{tabular}{llcccccc}
+\toprule
+\textbf{Rank} & \textbf{Cfg} & \textbf{Scoring} & \textbf{VoxL} & \textbf{LRE17} & \textbf{ATCO2}\\
+\midrule
+\multirow{6}{*}{Full} & \multirow{3}{*}{FT} & PLDA & 95.9 & 76.8 & 87.1\\
+ & & GLC & 96.0 & 77.3 & 87.0\\
+ & & Flow & 96.5 & 77.9 & 67.6\\
+ & \multirow{3}{*}{LoRA} & PLDA & 93.6 & 77.3 & 86.5\\
+ & & GLC & 90.7 & 76.8 & 83.8\\
+ & & Flow & 95.5 & 78.1 & 66.8\\
+\midrule
+\multirow{3}{*}{512} & \multirow{3}{*}{LoRA} & PLDA & 93.6 & 72.8 & 86.1\\
+ & & GLC & 90.3 & 72.1 & 82.5\\
+ & & Flow & 94.8 & 73.1 & 63.6\\
+\midrule
+\multirow{3}{*}{256} & \multirow{3}{*}{LoRA} & PLDA & 91.9 & 72.0 & 85.8\\
+ & & GLC & 86.5 & 71.1 & 82.1\\
+ & & Flow & 92.0 & 72.3 & 61.7\\
+\midrule
+\multirow{3}{*}{128} & \multirow{3}{*}{LoRA} & PLDA & 86.1 & 66.8 & 82.7\\
+ & & GLC & 78.1 & 65.8 & 78.5\\
+ & & Flow & 87.9 & 67.6 & 56.3\\
+\bottomrule
+\end{tabular}}
+\end{center}
+\end{frame}
+
+% ---------------------------------------------------------------
+% APPENDIX A6 --- Full ASR rank tables (AMI + ATC)
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{Full ASR WER (\%) by rank --- AMI and ATC}\framesubtitle{Appendix --- Fine-Tuning Detail}
+\textbf{\scriptsize AMI dev / eval}\\[2pt]
+{\renewcommand{\arraystretch}{0.85}\tiny
+\begin{tabular}{cl|cc|cc}
+\toprule
+\textbf{Rank} & \textbf{Cfg} & \multicolumn{2}{c}{\textbf{XLS-R dev/eval}} & \multicolumn{2}{c}{\textbf{Whisper dev/eval}}\\
+\midrule
+Full & FT & 14.3 & 12.4 & 13.4 & 10.8\\
+Full & LoRA & 15.0 & 13.6 & 11.1 & \phantom{0}9.6\\
+512 & FT & 15.0 & 13.1 & 13.7 & 11.1\\
+512 & LoRA & 15.6 & 14.0 & 12.2 & 10.6\\
+256 & FT & 15.7 & 13.9 & 14.8 & 11.9\\
+256 & LoRA & 17.3 & 15.6 & 14.9 & 13.8\\
+128 & FT & 20.5 & 19.3 & 16.8 & 14.0\\
+128 & LoRA & 20.4 & 18.6 & 21.9 & 21.5\\
+\bottomrule
+\end{tabular}}
+
+\vspace{6pt}
+\textbf{\scriptsize ATC NATS / ATCO2}\\[2pt]
+{\renewcommand{\arraystretch}{0.85}\tiny
+\begin{tabular}{cl|cc|cc}
+\toprule
+\textbf{Rank} & \textbf{Cfg} & \multicolumn{2}{c}{\textbf{XLS-R NATS/ATCO2}} & \multicolumn{2}{c}{\textbf{Whisper NATS/ATCO2}}\\
+\midrule
+Full & FT & 4.8 & 17.5 & 6.9 & 18.6\\
+Full & LoRA & 5.3 & 18.5 & 7.5 & 19.2\\
+512 & FT & 4.9 & 18.1 & 5.1 & 21.2\\
+512 & LoRA & 6.3 & 21.4 & 9.7 & 20.4\\
+256 & FT & 5.2 & 20.0 & 5.6 & 21.8\\
+256 & LoRA & 5.5 & 19.7 & 11.8 & 22.5\\
+128 & FT & 6.3 & 22.8 & 6.7 & 24.8\\
+128 & LoRA & 9.4 & 34.2 & 23.2 & 44.8\\
+\bottomrule
+\end{tabular}}
+\end{frame}
+
+% ---------------------------------------------------------------
+% APPENDIX A7 --- Authentic supporting diagrams (Q&A reference)
+% ---------------------------------------------------------------
+\begin{frame}\frametitle{TDNN-F computation and Flow vs. PLDA architecture}\framesubtitle{Appendix --- Supporting Diagrams}
+\begin{columns}[T,onlytextwidth]
+\column{0.58\textwidth}
+\begin{center}
+\includegraphics[height=3.2cm]{figures/tdnnf-computation.drawio.pdf}
+\end{center}
+\small \textit{Block diagram of the computation of output activations for one TDNN-F layer.}
+\column{0.38\textwidth}
+\begin{center}
+\includegraphics[height=3.2cm]{figures/plda_vs_flow_diagram.pdf}
+\end{center}
+\small \textit{PLDA applies one linear transform $h_{\text{PLDA}}(x)$; the flow model applies several non-linear coupling-layer transforms before assuming Gaussian latent variables.}
+\end{columns}
+\end{frame}
+
+\end{document}
