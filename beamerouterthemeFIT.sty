@@ -89,6 +89,7 @@
       \beamer@tempdim=\ht\beamer@tempbox%
       \advance\beamer@tempdim by 2pt%
       \pgfdeclareimage[height=1.4ex,interpolate=true]{fitlogowhite}{img/fitlogo3}%
+      \pgfdeclareimage[height=1.4ex,interpolate=true]{idiapmarkonly}{img/idiap_mark_only}%
 %POZADI - obdelnik pod textem
       \begin{pgfpicture}{0pt}{0pt}{\paperwidth}{\beamer@tempdim}
         \usebeamercolor{frametitle right}
@@ -108,6 +109,10 @@
         \pgf@xa=.9\paperwidth%
         \advance\pgf@xa by 5pt%
         \pgftext[at=\pgfpoint{\pgf@xa}{5pt},left,base]{\pgfuseimage{fitlogowhite}}
+        %idiap logo, just left of the FIT logo
+        \pgf@xb=.9\paperwidth%
+        \advance\pgf@xb by -43pt%
+        \pgftext[at=\pgfpoint{\pgf@xb}{5pt},left,base]{\pgfuseimage{idiapmarkonly}}
 \fi%
         \pgfsetbaseline{0pt}
       \end{pgfpicture}
