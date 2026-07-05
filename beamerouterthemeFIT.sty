@@ -77,7 +77,7 @@
       \setbox\beamer@tempbox=\hbox{\begin{minipage}[b]{\paperwidth}%
           \vbox{}\vskip-.4ex%
           \leftskip0.3cm%
-          \rightskip0.3cm plus1fil\leavevmode\hskip5pt\insertframetitle%
+          \rightskip2.6cm plus1fil\leavevmode\hskip5pt\insertframetitle%
           \ifx\insertframesubtitle\@empty%
             \strut\par%
           \else
@@ -103,15 +103,15 @@
 \ifbeamer@nologo%
         %prava cara
         \usebeamercolor[fg]{frametitle right rule}
-        \pgfpathrectangle{\pgfpoint{.9\paperwidth}{.15\beamer@tempdim}}{\pgfpoint{.4mm}{.6\beamer@tempdim}}
+        \pgfpathrectangle{\pgfpoint{.85\paperwidth}{.15\beamer@tempdim}}{\pgfpoint{.4mm}{.6\beamer@tempdim}}
         \pgfusepath{fill}
         %logo vpravo
-        \pgf@xa=.9\paperwidth%
+        \pgf@xa=.85\paperwidth%
         \advance\pgf@xa by 5pt%
         \pgftext[at=\pgfpoint{\pgf@xa}{5pt},left,base]{\pgfuseimage{fitlogowhite}}
-        %idiap logo, just left of the FIT logo
-        \pgf@xb=.9\paperwidth%
-        \advance\pgf@xb by -43pt%
+        %idiap logo, after (to the right of) the FIT logo, with a visible gap
+        \pgf@xb=.85\paperwidth%
+        \advance\pgf@xb by 39pt%
         \pgftext[at=\pgfpoint{\pgf@xb}{5pt},left,base]{\pgfuseimage{idiapmarkonly}}
 \fi%
         \pgfsetbaseline{0pt}
