@@ -9,6 +9,10 @@
 \usepackage{amsmath,amssymb}
 \usetheme{FIT}
 
+% \playbtn{path/to/file.wav} -- clickable "launch" button (opens in the
+% system player via Adobe Acrobat/Reader's run: action).
+\newcommand{\playbtn}[1]{\href{run:#1}{\colorbox{fitblue}{\color{white}\bfseries\scriptsize\,$\blacktriangleright$\ PLAY\,}}}
+
 % Override the FIT title page so the Idiap logo sits bottom-left,
 % on the same line as the FIT/BUT logo (bottom-right).
 \makeatletter
@@ -70,11 +74,11 @@ Supervisor: Dr. Petr Motl\'i\v{c}ek\\}
 \begin{frame}\frametitle{Structure of the thesis}
 \begin{enumerate}
 \item \textbf{Motivation, Problem and Contributions} \\
-\small Domain challenges, Model size, the research question this thesis answers, and contributions
-\item \textbf{Contribution-I: Backend Discriminators and Parameter-Efficient Training} \\
+\small Model size, Domain challenges, the research question this thesis answers, and contributions
+\item \textbf{Contribution-I: Backend Discriminators} \\
 \small Orthonormal constraint, TDNN-F, ECAPA-TDNN-F, Normalizing Flows, and results  
-\item \textbf{Contribution-II: Backend Discriminators } \\
-\small low-rank matrix factorization, LoRA and results
+\item \textbf{Contribution-II: Parameter-Efficient Training} \\
+\small Low-rank matrix factorization, LoRA and results
 \item \textbf{Conclusions} \\
 \small Summary of contributions, limitations, and future work
 \end{enumerate}
@@ -83,93 +87,79 @@ Supervisor: Dr. Petr Motl\'i\v{c}ek\\}
 \section{Motivation}
 
 % ---------------------------------------------------------------
-% SLIDE 3 --- MOTIVATION: ATC DOMAIN (I)
+% SLIDE 3 --- MOTIVATION: PARAMETER PROBLEM
 % ---------------------------------------------------------------
-% \begin{frame}\frametitle{Why Air Traffic Control speech is hard (I)}\framesubtitle{Motivation}
-\begin{frame}\frametitle{Domain challenges (I)}\framesubtitle{Motivation}
-Air Traffic Control (ATC) speech is 
-    ASR and Language ID are important components for automation in aviation --- but ATC audio breaks most assumptions general-purpose speech models rely on.
-
-\vspace{6pt}
-\begin{columns}[T,onlytextwidth]
-\column{0.49\textwidth}
-\begin{block}{Noisy VHF radio}
-\small Channel distortion, clipped transmissions, background static.\\[4pt]
-\textit{``level one hundred oscar kilo papa mike bravo''}
-\end{block}
-\column{0.49\textwidth}
-\begin{block}{Reduced linguistic context}
-\small Clipped ICAO phraseology --- short, terse, formulaic utterances.\\[4pt]
-\textit{``zero nine zero degrees speed bird five one five''}
-\end{block}
-\end{columns}
+\begin{frame}\frametitle{Model size}\framesubtitle{Motivation}
+\begin{enumerate}
+\item Two fundamental tasks in speech processing:
+\begin{itemize}
+\item \textbf{Automatic Speech Recognition (ASR)} --- convert spoken language into text
+\item \textbf{Language Identification (LID)} --- determine the language of a spoken utterance
+\end{itemize}
+\vspace{8pt}
+\item Large pretrained models achieve state-of-the-art performance --- but with hundreds of millions to billions of parameters
+\vspace{8pt}
+\item Challenges for real-world deployment:
+\begin{itemize}
+\item Real-time latency
+\item Limited compute availability
+\end{itemize}
+\end{enumerate}
 \end{frame}
 
 % ---------------------------------------------------------------
-% SLIDE 4 --- MOTIVATION: ATC DOMAIN (II)
+% SLIDE 4 --- MOTIVATION: ATC DOMAIN
 % ---------------------------------------------------------------
-\begin{frame}\frametitle{Domain challenges (II)}\framesubtitle{Motivation}
-\begin{columns}[T,onlytextwidth]
-\column{0.49\textwidth}
-\begin{block}{Multilingual airspace}
-\small English is mandated, but non-native accents \& other languages occur --- LID must run first.
-\end{block}
-\column{0.49\textwidth}
-\begin{block}{Scarce labeled data}
-\small Huge volumes of raw ATC audio exist, but very little of it is transcribed.
-\end{block}
-\end{columns}
+\begin{frame}\frametitle{Domain challenges}\framesubtitle{Motivation}
+A particularly challenging and low-resource domain in Air Traffic Control (ATC).
+
+\vspace{6pt}
+\begin{itemize}
+\item \textbf{Scarce labelled data} --- huge volumes of raw ATC audio exist, but very little of it is transcribed
+\vspace{5pt}
+\item \textbf{Noisy VHF radio signal} \playbtn{audio/freq118.975MHz_f32_20251205-143929.wav}
+\begin{itemize}
+\small\item \textit{``hotel bravo zulu kilo zulu vilnius tower hello qnh one zero one three standby short for coordination''}
+\end{itemize}
+\vspace{5pt}
+\item \textbf{Multi-lingual content} \playbtn{audio/PLACEHOLDER_multilingual.wav}
+\begin{itemize}
+\small\item \color{gray}\itshape [audio + transcript to be added]
+\end{itemize}
+\vspace{5pt}
+\item \textbf{Very short utterances} \playbtn{audio/2020-08-01__14-59-26-46_P.wav}
+\begin{itemize}
+\small\item \textit{``zero nine zero degrees speed bird five one five''}
+\end{itemize}
+\end{itemize}
 \end{frame}
 
 % ---------------------------------------------------------------
 % SLIDE 5 --- PROJECTS THIS THESIS IS SITUATED IN
 % ---------------------------------------------------------------
-\begin{frame}\frametitle{Projects this thesis is situated in}\framesubtitle{Motivation}
+\begin{frame}\frametitle{Projects}
 \begin{columns}[T,onlytextwidth]
 \column{0.49\textwidth}
-\begin{block}{H2020 HAAWAII}
-\small \textit{Highly Automated Air traffic controller Workstations with Artificial Intelligence Integration}
-\vspace{4pt}
+\begin{block}{Highly Automated Air traffic controller Workstations with Artificial Intelligence Integration}
+\centering\includegraphics[height=1.0cm]{img/haawaii_logo_c.png}\\[4pt]
+\raggedright\small
 \begin{itemize}
 \small
-\item Develop reliable and adaptable solutions to automatically transcribe voice commands from air traffic controllers (ATCOs) and pilots
-\item Improve air traffic safety and reduce the workload of ATCOs
+\item Automatic transcription of ATCO--pilot voice communications
+\item Improve ATC safety and reduce ATCO workload
 \end{itemize}
 \end{block}
 \column{0.49\textwidth}
-\begin{block}{armasuisse Science + Technology}
-\small \textit{Swiss federal center for defense and security research}
-\vspace{4pt}
+\begin{block}{\vbox to 1.13cm{\vfil\centering armasuisse Science + Technology\vfil}}
+\centering\includegraphics[height=1.0cm]{img/armasuisse_logo_crop.png}\\[4pt]
+\raggedright\small
 \begin{itemize}
 \small
-\item Develop a hardware+software solution to extract and search valuable knowledge from radio communication data collected from different locations, frequencies, and time
+\item Extract and search knowledge from multi-site radio communication data
 \end{itemize}
+\vspace{0.77cm}
 \end{block}
 \end{columns}
-\end{frame}
-
-% ---------------------------------------------------------------
-% SLIDE 6 --- MOTIVATION: PARAMETER PROBLEM
-% ---------------------------------------------------------------
-\begin{frame}\frametitle{Model size}\framesubtitle{Motivation}
-State-of-the-art ASR/LID models like XLS-R and Whisper provide high performance --- but at a size that is hard to justify in real-time ATC deployment.
-
-\vspace{8pt}
-\begin{columns}[T,onlytextwidth]
-\column{0.32\textwidth}
-\centering {\large\textbf{300M+}}\\ \small parameters in XLS-R (0.3B variant) used in this thesis
-\column{0.32\textwidth}
-\centering {\large\textbf{770M}}\\ \small parameters in Whisper medium --- over 2x larger
-\column{0.32\textwidth}
-\centering {\large\textbf{$\sim$190h}}\\ \small of labeled ATC ASR speech across 9 corpora --- versus 1000s of hours for general ASR
-\end{columns}
-
-\vspace{10pt}
-\textbf{Constraints of ATC environment:}
-\begin{itemize}
-\item Real-time latency
-\item Limited compute on operational ATC hardware
-\end{itemize}
 \end{frame}
 
 \section{Problem \& Contributions}
@@ -202,15 +192,22 @@ This thesis tackles the question across two complementary problem types in the A
 % SLIDE 8 --- CONTRIBUTIONS OVERVIEW
 % ---------------------------------------------------------------
 \begin{frame}\frametitle{Thesis contributions}\framesubtitle{Problem \& Contributions}
-\begin{block}{Orthonormal-constrained backend discriminators}
-\small A lightweight linear/TDNN-F backend with an orthonormal constraint for LID --- matches or beats heavier ECAPA-TDNN / Transformer backends with far fewer parameters.
+\begin{block}{Orthonormal-constrained backend discriminators [1]}
+\small A lightweight backend discriminator with an orthonormal constraint for LID.
 \end{block}
-\begin{block}{Low-rank SVD factorization of pretrained transformers}
-\small SVD applied to the feed-forward layers of XLS-R and Whisper --- reduces parameters during both training AND inference, combined with LoRA for further savings.
+\begin{block}{Parameter Reduction Techniques for Pre-trained Models [2]}
+\small SVD applied to feed-forward layers of pretrained models to reduce parameters during both training and inference.
 \end{block}
-\begin{block}{Normalizing Flows as a non-linear backend scorer}
+\begin{block}{Analysis of Normalizing Flows as a Scoring Method [3]}
 \small A flow-based PLDA alternative for LID scoring: drops the Gaussian assumption, no length normalization needed.
 \end{block}
+
+\vspace{4pt}
+{\scriptsize
+[1] \textbf{A. Prasad}, A. Carofilis, et al. ``Fine-Tuning Self-Supervised Models for Language Identification Using Orthonormal Constraint,'' ICASSP 2024.\\{}
+[2] \textbf{A. Prasad}, S. Madikeri, et al. ``Speech and Language Recognition with Low-rank Adaptation of Pretrained Models.'' Interspeech 2024.\\{}
+[3] A. Espuna, \textbf{A. Prasad}, et al. ``Normalizing Flows for Speaker and Language Recognition Backend.'' Odyssey 2024.
+}
 \end{frame}
 
 % ---------------------------------------------------------------
