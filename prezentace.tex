@@ -375,36 +375,47 @@ ATCO2-LID & ATC & \phantom{00}4 & -/14.4/11.6\\
 % ---------------------------------------------------------------
 % SLIDE 13 --- GOAL & WHAT IS INTRODUCED
 % ---------------------------------------------------------------
-\begin{frame}\frametitle{Goal and what this chapter introduces}\framesubtitle{Backend Discriminators}
-\begin{block}{Goal}
-\small Keep the LID backend discriminator --- the classifier sitting on top of the pretrained encoder --- as small as possible, without losing accuracy in low-resource, out-of-domain ATC conditions.
+\begin{frame}\frametitle{Goal}\framesubtitle{Backend Discriminators}
+\begin{block}{}
+\small Use a parameter-efficient backend discriminator for LID that
+\begin{itemize}
+  \item doesn't add additional parameters 
+  \item maintains identification accuracy
+\end{itemize}
 \end{block}
 
 \vspace{6pt}
-Three things are introduced:
-\begin{columns}[T,onlytextwidth]
-\column{0.32\textwidth}
-\begin{exampleblock}{Orthonormal constraint}
-\scriptsize Applied to linear / TDNN-F / ECAPA-TDNN backends
-\end{exampleblock}
-\column{0.32\textwidth}
-\begin{exampleblock}{TDNN-F / ECAPA-TDNN-F}
-\scriptsize Factorized, parameter-reduced alternatives to standard backends
-\end{exampleblock}
-\column{0.32\textwidth}
-\begin{exampleblock}{Normalizing Flow scoring}
-\scriptsize A non-Gaussian, non-linear alternative to PLDA
-\end{exampleblock}
-\end{columns}
+
+\begin{center}
+\includegraphics[width=0.85\linewidth]{figures/Chapter4_overall_architecture.drawio.png}
+\end{center}
 \end{frame}
 
 % ---------------------------------------------------------------
 % SLIDE 14 --- WHAT IS THE ORTHONORMAL CONSTRAINT
 % ---------------------------------------------------------------
-\begin{frame}\frametitle{What is the orthonormal constraint?}\framesubtitle{Backend Discriminators --- Method}
-\textbf{Idea:} factorize a weight matrix $M = AB$, where $B$ is constrained to be \emph{semi-orthogonal} ($BB^\top = I$) and $A$ has a much smaller rank than $M$. This is the TDNN-F factorization (Povey et al., 2018), reused here as a backend discriminator.
+\begin{frame}\frametitle{Matrix factorization with orthonormal constraint}\framesubtitle{Backend Discriminators --- Method}
+\newlength{\ideaindent}
+\settowidth{\ideaindent}{\textbf{Idea:} }
+\textbf{Idea:} factorize a weight matrix $M = AB$, \\
+\hspace*{\ideaindent}where $B$ is constrained to be \emph{semi-orthogonal} ($BB^\top = I$) \\
+% \hspace*{\ideaindent}and $A$ has a much smaller rank than $M$.
 
-\vspace{8pt}
+\vspace{-10pt}
+\begin{center}
+\begin{minipage}{0.6\linewidth}
+\begin{block}{Orthonormal constraint implementation[1]}
+\vspace{-8pt}
+\small
+\begin{align*}
+    B &\xleftarrow{} B - \frac{1}{2} (BB^T-I)B. \label{eq:tdnnf-mval}
+\end{align*}
+\vspace{-12pt}
+\end{block}
+\end{minipage}
+\end{center}
+
+% \vspace{8pt}
 \begin{center}
 \small
 \begin{tabular}{ccc}
@@ -416,34 +427,40 @@ $\approx$1.17M params & & $\approx$0.4M params\\
 \end{tabular}
 \end{center}
 
-\vspace{8pt}
+\vspace{-8pt}
 \begin{exampleblock}{Why it helps}
-\small The constraint keeps $B$ well-conditioned (it behaves like an orthonormal basis), which stabilizes the statistics-pooling covariance used for LID scoring --- inspired by x-vector systems. It also reduces params: 0.4M instead of 1.17M ($\approx$66\% cut) for this example layer.
+\small\begin{itemize}
+  \item Stabilizes the statistics-pooling covariance used for LID scoring.
+  \item Reduces the number of parameters: : 0.4M instead of 1.17M ($\approx$66\% cut) for this example layer. 
+\end{itemize}
 \end{exampleblock}
 
-\vspace{4pt}
-\small \textit{Applying TDNN-F to the AMI ASR backend cuts backend parameters by $\approx$75\% (3.2M $\to$ 0.8M) with matching WER (12.3 vs 12.4\%).}
+% \vspace{4pt}
+% \small \textit{Applying TDNN-F to the AMI ASR backend cuts backend parameters by $\approx$75\% (3.2M $\to$ 0.8M) with matching WER (12.3 vs 12.4\%).}
+
+\vspace{2pt}
+{\scriptsize [1] Povey, D., Cheng, G., et al. (2018). ``Semi-orthogonal low-rank matrix factorization for deep neural networks.'' In Interspeech, pages 3743--3747.}
 \end{frame}
 
-% ---------------------------------------------------------------
-% SLIDE 15 --- PROPOSED BACKEND ARCHITECTURE
-% ---------------------------------------------------------------
-\begin{frame}\frametitle{Where the backend discriminator sits}\framesubtitle{Backend Discriminators --- Proposed Backend}
-\small The pretrained encoder (XLS-R) stays fixed in role; only the highlighted backend discriminator block is swapped between the variants explored in this chapter.
+% % ---------------------------------------------------------------
+% % SLIDE 15 --- PROPOSED BACKEND ARCHITECTURE
+% % ---------------------------------------------------------------
+% \begin{frame}\frametitle{Where the backend discriminator sits}\framesubtitle{Backend Discriminators --- Proposed Backend}
+% \small The pretrained encoder (XLS-R) stays fixed in role; only the highlighted backend discriminator block is swapped between the variants explored in this chapter.
 
-\vspace{6pt}
-\begin{center}
-\includegraphics[width=0.85\textwidth]{figures/Chapter4_overall_architecture.drawio.pdf}
-\end{center}
+% \vspace{6pt}
+% \begin{center}
+% \includegraphics[width=0.85\textwidth]{figures/Chapter4_overall_architecture.drawio.pdf}
+% \end{center}
 
-\vspace{4pt}
-\small \textit{Overall architecture for LID: embedding extractor (XLS-R) $\to$ backend discriminator (TDNN-F / ECAPA-TDNN / linear) $\to$ scoring (PLDA, GLC, cosine, or Flow) at inference time.}
-\end{frame}
+% \vspace{4pt}
+% \small \textit{Overall architecture for LID: embedding extractor (XLS-R) $\to$ backend discriminator (TDNN-F / ECAPA-TDNN / linear) $\to$ scoring (PLDA, GLC, cosine, or Flow) at inference time.}
+% \end{frame}
 
 % ---------------------------------------------------------------
 % SLIDE 16 --- THREE BACKEND VARIANTS
 % ---------------------------------------------------------------
-\begin{frame}\frametitle{Three backend variants explored for LID}\framesubtitle{Backend Discriminators --- Method}
+\begin{frame}\frametitle{Three backend variants explored}\framesubtitle{Backend Discriminators --- Method}
 \begin{columns}[T,onlytextwidth]
 \column{0.32\textwidth}
 \begin{block}{Orthonormal Linear --- 0.5M}
