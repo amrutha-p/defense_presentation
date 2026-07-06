@@ -76,7 +76,7 @@ Supervisor: Dr. Petr Motl\'i\v{c}ek\\}
 \begin{frame}\frametitle{Structure of the thesis}
 \begin{enumerate}
 \item \textbf{Motivation, Problem and Contributions} \\
-\small Model size, Domain challenges, the research question this thesis answers, and contributions
+\small Domain challenges, the research question this thesis answers, and contributions
 \item \textbf{Contribution-I: Backend Discriminators} \\
 \small Orthonormal constraint, TDNN-F, ECAPA-TDNN-F, Normalizing Flows, and results  
 \item \textbf{Contribution-II: Parameter-Efficient Training} \\
@@ -153,9 +153,11 @@ Two fundamental tasks in speech processing:
 % SLIDE 5 --- PROJECTS THIS THESIS IS SITUATED IN
 % ---------------------------------------------------------------
 \begin{frame}\frametitle{Projects}
-    % TODO: add padding
+\vspace{-15pt}
 \begin{columns}[T,onlytextwidth]
 \column{0.49\textwidth}
+\begin{center}
+\begin{minipage}{0.93\linewidth}
 \begin{block}{\footnotesize Highly Automated Air traffic controller Workstations with Artificial Intelligence Integration}
 \raggedright\footnotesize
 \begin{itemize}\itemsep0pt\parskip0pt
@@ -165,21 +167,27 @@ Two fundamental tasks in speech processing:
 \end{itemize}
 \hfill\raisebox{-2pt}{\includegraphics[height=0.32cm]{img/haawaii_logo_c.png}}
 \end{block}
+\end{minipage}
+\end{center}
 \column{0.49\textwidth}
+\begin{center}
+\begin{minipage}{0.93\linewidth}
 \begin{block}{\vbox to 0.62cm{\vfil\centering\footnotesize armasuisse Science + Technology\vfil}}
 \raggedright\footnotesize
 \begin{itemize}\itemsep0pt\parskip0pt
 \footnotesize
 \item Extract and search knowledge from multi-site radio communication data
 \end{itemize}
-\vspace{0.6cm}
+\vspace{0.94cm}
 \hfill\raisebox{-2pt}{\includegraphics[height=0.32cm]{img/armasuisse_logo_crop.png}}
 \end{block}
+\end{minipage}
+\end{center}
 \end{columns}
 
 \vspace{8pt}
 {\small Conventional pipeline for system development:}
-\vspace{-8pt}
+\vspace{-6pt}
 \begin{center}
 \begin{tikzpicture}[
   node distance=4mm,
@@ -195,7 +203,7 @@ Two fundamental tasks in speech processing:
 \draw[arr] (mt) -- (ev);
 \end{tikzpicture}
 \end{center}
-\vspace{-11pt}
+\vspace{-7pt}
 
 {\small
 Large pretrained models achieve state-of-the-art performance with hundreds of millions of parameters \\
@@ -221,8 +229,12 @@ Challenges for real-world deployment:
 % \begin{block}{}
 % \itshape Can we compress large pretrained speech models for the ATC domain \textbf{without sacrificing ASR and Language ID performance}?
 % \end{block}
+\vspace{-2pt}
+\begin{center}
+\includegraphics[width=0.8\textwidth]{figures/Overall_architecture.drawio.png}
+\end{center}
 
-% \vspace
+\vspace{-3pt}
 \begin{exampleblock}{(1) Parameter-efficient models}
 \begin{itemize}
 \item Can a lightweight backend discriminator match heavier architectures for LID?
@@ -230,7 +242,7 @@ Challenges for real-world deployment:
 \end{itemize}
 \end{exampleblock}
 
-\vspace{6pt}
+\vspace{2pt}
 \begin{exampleblock}{(2) Non-linear scoring}
 \begin{itemize}
 \item Can a non-linear scoring method outperform standard PLDA for LID?
