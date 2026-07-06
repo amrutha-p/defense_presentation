@@ -245,7 +245,7 @@ Challenges for real-world deployment:
 \vspace{2pt}
 \begin{exampleblock}{(2) Non-linear scoring}
 \begin{itemize}
-\item Can a non-linear scoring method outperform standard PLDA for LID?
+\item Explore a non-linear scoring method for LID
 \end{itemize}
 \end{exampleblock}
 \end{frame}
@@ -290,30 +290,45 @@ Challenges for real-world deployment:
 % ---------------------------------------------------------------
 % SLIDE 10 --- BACKGROUND: PRETRAINED MODELS
 % ---------------------------------------------------------------
-\begin{frame}\frametitle{The pretrained models used in this thesis}\framesubtitle{Background}
+\begin{frame}\frametitle{The pretrained models used}\framesubtitle{Background}
+\vspace{-27pt}
 \begin{columns}[T,onlytextwidth]
 \column{0.49\textwidth}
+\begin{center}
+\begin{minipage}{0.93\linewidth}
 \begin{block}{XLS-R}
 \small \textit{Self-supervised (wav2vec 2.0 family)}
 \begin{itemize}
 \small
 \item 436K hours of speech, 128 languages
-\item 0.3B / 1B / 2B parameter variants
-\item This thesis uses the 0.3B ($\approx$315M) version, 24 transformer layers
+% \item 0.3B / 1B / 2B parameter variants
+\item 315M parameter variant, 24 transformer layers
 \item Contrastive + diversity loss pretraining
+\item Raw waveform input
 \end{itemize}
 \end{block}
-\column{0.49\textwidth}
+\end{minipage}
+
+\vspace{2pt}
+\includegraphics[height=3.8cm]{figures/wav2vec2.drawio.png}
+\end{center}
+\column{0.53\textwidth}
+\begin{center}
+\begin{minipage}{0.93\linewidth}
 \begin{block}{Whisper (medium)}
 \small \textit{Weakly-supervised, encoder--decoder}
 \begin{itemize}
 \small
-\item 680K hours of audio-text pairs from the web
-\item 769M parameters, 48 transformer layers
+\item 680K hours, 99 languages
+\item 769M parameter variant, 48 transformer layers
 \item Multitask: transcription + translation + LID
-\item Log-Mel spectrogram input, autoregressive decoder
+\item Log-Mel spectrogram input
 \end{itemize}
 \end{block}
+\end{minipage}
+\vspace{8pt}
+\includegraphics[height=3.7cm]{figures/whisper_model.drawio.png}
+\end{center}
 \end{columns}
 \end{frame}
 
@@ -321,40 +336,34 @@ Challenges for real-world deployment:
 % SLIDE 11 --- DATASETS
 % ---------------------------------------------------------------
 \begin{frame}\frametitle{Datasets: general-purpose vs. ATC}\framesubtitle{Background}
-\small ASR is evaluated on a general conversational corpus and on ATC speech. LID is evaluated in-domain and on two out-of-domain test sets, including ATC.
+\small ASR is evaluated on a general conversational corpus and on ATC speech.
+\begin{center}
+{\scriptsize
+\begin{tabular}{lll}
+\toprule
+\textbf{Dataset} & \textbf{Domain} & \textbf{Duration (h)}\\
+\midrule
+AMI (IHM) & Meetings & 77/9/8.7\\
+ATC (9 corpora) & ATC train & 190\\
+NATS / ATCO2 & ATC eval & 1 / 1\\
+\bottomrule
+\end{tabular}}
+\end{center}
 
 \vspace{6pt}
-\begin{columns}[T,onlytextwidth]
-\column{0.49\textwidth}
-\textbf{\small ASR datasets}\\[2pt]
+\small LID is trained on VoxLingua107 and evaluated on in-domain and on two out-of-domain test sets, including ATC.
+\begin{center}
 {\scriptsize
-\begin{tabular}{lll}
+\begin{tabular}{llll}
 \toprule
-\textbf{Dataset} & \textbf{Domain} & \textbf{Size}\\
+\textbf{Dataset} & \textbf{Domain} & \textbf{No. of languages} & \textbf{Duration (h)}\\
 \midrule
-AMI (IHM) & Meetings & 77h/9h/8.7h\\
-ATC (9 corpora) & ATC & 190h train\\
-NATS / ATCO2 & ATC eval & 1h / 1h\\
+VoxLingua107 & YouTube & 107 & 6628/4.5/-\\
+LRE17 (NIST) & Telephone speech & \phantom{0}14 & 2061/21/236\\
+ATCO2-LID & ATC & \phantom{00}4 & -/14.4/11.6\\
 \bottomrule
 \end{tabular}}
-\column{0.49\textwidth}
-\textbf{\small LID datasets}\\[2pt]
-{\scriptsize
-\begin{tabular}{lll}
-\toprule
-\textbf{Dataset} & \textbf{Domain} & \textbf{Size}\\
-\midrule
-VoxLingua107 & YouTube, 107 langs & 6628h\\
-LRE17 (NIST) & Telephone speech, 14 langs, OOD & 2061/21/236h\\
-ATCO2-LID & ATC, 4 langs, OOD & 14.4/11.6h\\
-\bottomrule
-\end{tabular}}
-\end{columns}
-
-\vspace{8pt}
-\begin{alertblock}{Why this matters}
-\small ATC test sets (ATCO2, NATS) are out-of-domain and noisy relative to training data --- a much harder generalization test than AMI or VoxLingua, and the focus of this thesis.
-\end{alertblock}
+\end{center}
 \end{frame}
 
 \section{Backend Discriminators}
