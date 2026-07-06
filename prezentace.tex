@@ -461,44 +461,76 @@ $\approx$1.17M params & & $\approx$0.4M params\\
 % SLIDE 16 --- THREE BACKEND VARIANTS
 % ---------------------------------------------------------------
 \begin{frame}\frametitle{Three backend variants explored}\framesubtitle{Backend Discriminators --- Method}
+\small \textit{Baselines for comparison: Linear (0.5M), ECAPA-TDNN (10.0M), Transformer layer (9.0M).}
+
+\vspace{-15pt}
 \begin{columns}[T,onlytextwidth]
 \column{0.32\textwidth}
+\begin{center}
+\begin{minipage}{1\linewidth}
 \begin{block}{Orthonormal Linear --- 0.5M}
 \scriptsize A 512-dim linear layer with the orthonormal constraint --- no parameter cut, but better-conditioned pooling.
 \end{block}
+\end{minipage}
+\end{center}
 \column{0.32\textwidth}
+\begin{center}
+\begin{minipage}{0.9\linewidth}
 \begin{block}{TDNN-F --- 2.0M}
-\scriptsize Standalone factorized TDNN backend: context size 3, bottleneck 160, layer dim 1024.
+\scriptsize Three 1024-dim TDNN-F backend with context size 3 and a bottleneck of 160.
 \end{block}
+\end{minipage}
+\end{center}
 \column{0.32\textwidth}
+\begin{center}
+\begin{minipage}{0.9\linewidth}
 \begin{block}{ECAPA-TDNN-F --- 5.0M}
-\scriptsize TDNN layers inside ECAPA-TDNN replaced by TDNN-F, applied selectively per block.
+\scriptsize TDNN layers in ECAPA-TDNN replaced by TDNN-F, applied selectively per block.
 \end{block}
+\end{minipage}
+\end{center}
 \end{columns}
 
-\vspace{8pt}
-\small \textit{All three keep the same XLS-R encoder; only the backend discriminator block changes. Baselines for comparison: plain Linear (0.5M), ECAPA-TDNN (10.0M), Transformer layer (9.0M).}
+\vspace{6pt}
+\begin{center}
+\includegraphics[width=0.85\linewidth]{figures/ecapa_tdnn_horizontal.drawio.png}
+\end{center}
+
+% \vspace{8pt}
+
 \end{frame}
 
 % ---------------------------------------------------------------
 % SLIDE 17 --- NORMALIZING FLOWS
 % ---------------------------------------------------------------
-\begin{frame}\frametitle{Normalizing Flows: a non-linear PLDA}\framesubtitle{Backend Discriminators --- Method}
-\small PLDA assumes embeddings are Gaussian after a linear transform. Flows replace that linear transform with a composition of invertible non-linear coupling layers.
+\begin{frame}\frametitle{Normalizing Flows}\framesubtitle{Scoring Method}
+\small Different scoring methods explored for LID:
+  \small\begin{itemize}
+  % \item Cosine distance/similarity: measures distance between two embeddings.
+  \item Probabilistic Linear Discriminant Analysis (PLDA): a generative model for embeddings, assumes Gaussianity after a linear transform.
+  \item Generalized Linear Classifier (GLC): computes log-likelihood of an embedding belonging to each language and assigns the class with the highest likelihood.
+\end{itemize}
+% \small PLDA assumes embeddings are Gaussian after a linear transform. Flows replace that linear transform with a composition of invertible non-linear coupling layers.
 
-\vspace{6pt}
+\vspace{-15pt}
 \begin{columns}[T,onlytextwidth]
 \column{0.49\textwidth}
+\begin{center}
+\begin{minipage}{0.9\linewidth}
 \begin{block}{PLDA}
 \scriptsize
 \begin{itemize}
 \item $x \to u = h(x)$, a single linear transform
 \item Assumes $u$ is Gaussian: $u \sim N(v, I)$
-\item Requires length normalization to hold
+\item Requires length normalization
 \item Closed-form / EM training
 \end{itemize}
 \end{block}
+\end{minipage}
+\end{center}
 \column{0.49\textwidth}
+\begin{center}
+\begin{minipage}{1.08\linewidth}
 \begin{exampleblock}{Normalizing Flow}
 \scriptsize
 \begin{itemize}
@@ -508,23 +540,36 @@ $\approx$1.17M params & & $\approx$0.4M params\\
 \item Jacobians cancel in the likelihood ratio, just like PLDA
 \end{itemize}
 \end{exampleblock}
+\end{minipage}
+\end{center}
 \end{columns}
 
 \vspace{6pt}
-\small \textit{Flow is a strict generalization of PLDA: choosing a linear $g$ recovers PLDA exactly. In practice: $\Psi$ is first fit via PLDA/EM, then the coupling-layer CNN parameters $\lambda$ are learned by SGD to maximize likelihood.}
+\small \begin{itemize}
+  \item Choosing a linear $h$ recovers PLDA exactly. 
+  \item In implementation: $\Psi$ is obtained from PLDA.
+  \item The coupling-layer CNN parameters $\lambda$ are learned by SGD.
+\end{itemize}
+
 \end{frame}
 
 % ---------------------------------------------------------------
 % SLIDE 18 --- CHAPTER RESULTS
 % ---------------------------------------------------------------
-\begin{frame}\frametitle{Small backends win --- especially out-of-domain}\framesubtitle{Backend Discriminators --- Results}
+\begin{frame}\frametitle{Results}\framesubtitle{Backend Discriminators --- Experiments}
+\vspace{-2pt}
 \begin{center}
-\includegraphics[width=0.62\textwidth]{figures/fig4_6_lid_accuracy.png}
+\includegraphics[width=0.85\textwidth]{figures/fig4-6_lid_accuracy.png}
 \end{center}
 
-\vspace{6pt}
+\vspace{-2pt}
 \begin{alertblock}{}
-\small \textbf{Orthonormal Linear / TDNN-F} beat ECAPA-TDNN (10M) and Transformer (9M) backends with only \textbf{0.5--2.0M parameters} in 2 of 3 conditions. \textbf{Flow} wins in-domain (VoxLingua, LRE17), but \textbf{PLDA/GLC are more robust} on noisy ATCO2-LID.
+\small\begin{itemize}
+  \item Small backends (\textit{Orthonormal Linear, TDNN-F}) outperform larger backends.
+  \item \textit{Normalizing Flow} provides high accuracy for VoxLingua, LRE17.
+  \item \textit{PLDA/GLC} are more robust on noisy ATCO2-LID.
+\end{itemize}
+
 \end{alertblock}
 \end{frame}
 
